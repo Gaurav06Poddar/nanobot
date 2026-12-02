@@ -136,11 +136,19 @@ def test_blocks_sampled_addresses_from_internal_networks():
         "127.0.0.0/8",
         "169.254.0.0/16",
         "172.16.0.0/12",
+        "192.0.2.0/24",
         "192.168.0.0/16",
+        "198.18.0.0/15",
+        "198.51.100.0/24",
+        "203.0.113.0/24",
+        "224.0.0.0/4",
+        "240.0.0.0/4",
         "::/128",
         "::1/128",
+        "2001:db8::/32",
         "fc00::/7",
         "fe80::/10",
+        "ff00::/8",
     ]
     samples: list[str] = []
     for cidr in blocked_networks:
@@ -426,3 +434,29 @@ def test_whitelist_allows_ipv6_mapped_cgnat():
             assert ok, f"Whitelisted IPv6-mapped CGNAT should be allowed, got: {err}"
     finally:
         configure_ssrf_whitelist([])
+
+
+@pytest.mark.parametrize(
+    "ip",
+    [
+        "224.0.0.1",
+        "239.1.1.1",
+        "240.0.0.1",
+        "255.255.255.255",
+        "198.18.0.1",
+        "192.0.2.1",
+        "198.51.100.1",
+        "203.0.113.5",
+        "ff02::1",
+        "2001:db8::1",
+        "::ffff:255.255.255.255",
+        "::ffff:203.0.113.5",
+    ],
+)
+def test_blocks_multicast_reserved_and_testnet_ranges(ip: str):
+    configure_ssrf_whitelist([])
+    resolver = _fake_resolve_v6 if ":" in ip else _fake_resolve
+    with patch("nanobot.security.network.socket.getaddrinfo", resolver("special.example", [ip])):
+        ok, err, _ = resolve_url_target("https://special.example/")
+    assert not ok, f"Should block special-purpose IP {ip}"
+    assert "blocked" in err.lower()
